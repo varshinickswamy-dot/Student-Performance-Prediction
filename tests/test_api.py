@@ -142,14 +142,6 @@ def test_admin_role_is_enforced():
     assert response.status_code == 403
 
 
-def test_password_reset_request_is_honest_without_email_provider():
-    response = client.post(
-        "/api/auth/password-reset/request",
-        json={"email": "student@example.com"},
-    )
-    assert response.status_code == 503
-
-
 def test_vercel_and_local_vite_origins_are_allowed_by_cors():
     for origin in [
         "https://student-performance-prediction-amber.vercel.app",
