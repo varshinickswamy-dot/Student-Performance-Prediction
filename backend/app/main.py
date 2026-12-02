@@ -44,6 +44,11 @@ def startup():
         username = os.getenv("ADMIN_USERNAME", "admin")
         password = os.getenv("ADMIN_PASSWORD", "admin123")
         if os.getenv("ENVIRONMENT", "development").lower() in {"production", "prod"}:
+            if engine.dialect.name != "postgresql":
+                raise RuntimeError(
+                    "Production requires a persistent PostgreSQL DATABASE_URL. "
+                    "SQLite fallback storage is not safe for deployed accounts."
+                )
             if not os.getenv("FRONTEND_URL"):
                 raise RuntimeError("FRONTEND_URL must be configured in production.")
             if not os.getenv("ADMIN_PASSWORD") or password == "admin123":
@@ -74,7 +79,12 @@ def liveness():
 @app.get("/api/health/ready")
 def readiness():
     """Check the dependencies required to serve authenticated predictions."""
-    checks = {"database": "unavailable", "model": "unavailable"}
+    checks = {
+        "database": "unavailable",
+        "model": "unavailable",
+        "database_engine": engine.dialect.name,
+        "persistent_storage": engine.dialect.name == "postgresql",
+    }
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))

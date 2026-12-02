@@ -191,10 +191,16 @@ function AuthPage({ mode, auth }) {
         const res = await api.post("/api/auth/register",form);
         auth.login(res.data.access_token,res.data.user); navigate("/dashboard");
       } else {
-        const res = await api.post("/api/auth/login",{email:form.email,password:form.password});
+        const res = await api.post("/api/auth/login",{email:form.email.trim(),password:form.password});
         auth.login(res.data.access_token,res.data.user,form.remember); navigate(res.data.user.role==="admin"?"/admin":res.data.user.role==="teacher"?"/teacher":res.data.user.role==="institution_admin"?"/institution":"/dashboard");
       }
-    } catch(err) { setError(getApiErrorMessage(err)); }
+    } catch(err) {
+      if (mode === "login" && err?.response?.status === 401) {
+        setError("We could not sign you in. Check the exact email address used when registering and re-enter your password. If you have not created an account, use Create an account. If you forgot your password, contact your institution administrator because email-based reset is not configured.");
+      } else {
+        setError(getApiErrorMessage(err));
+      }
+    }
     finally { setLoading(false); }
   };
   return (

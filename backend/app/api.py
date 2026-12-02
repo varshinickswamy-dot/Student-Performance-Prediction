@@ -92,7 +92,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/api/auth/login")
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(func.lower(User.email) == payload.email.lower()).first()
+    normalized_email = str(payload.email).strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not user.active:
