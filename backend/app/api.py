@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 import jwt
 
 from app.database import get_db
@@ -565,6 +565,146 @@ def delete_student(
     db.add(AuditLog(actor_id=admin.id, action="student_deleted", details=f"Student ID {user_id}"))
     db.commit()
     return None
+
+
+@router.get("/api/admin/activity")
+def admin_activity(
+    limit: int = Query(200, ge=1, le=500),
+    event_type: str | None = None,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Unified, read-only timeline of recorded account and academic activity."""
+    events: list[dict] = []
+
+    audit_rows = (
+        db.query(AuditLog, User)
+        .outerjoin(User, AuditLog.actor_id == User.id)
+        .order_by(AuditLog.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    for log, actor in audit_rows:
+        if log.action in {"user_registered"}:
+            kind, label = "account", "Account registered"
+        elif log.action in {"user_login", "admin_login"}:
+            kind, label = "login", "Signed in"
+        else:
+            kind, label = "administration", log.action.replace("_", " ").capitalize()
+        events.append({
+            "id": f"audit-{log.id}",
+            "event_type": kind,
+            "action": label,
+            "user_id": actor.id if actor else None,
+            "user_name": actor.full_name if actor else "System",
+            "email": actor.email if actor else None,
+            "actor_name": actor.full_name if actor else "System",
+            "description": log.details or label,
+            "created_at": log.created_at.isoformat(),
+        })
+
+    prediction_rows = (
+        db.query(Prediction, User)
+        .join(User, Prediction.user_id == User.id)
+        .order_by(Prediction.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    for prediction, student in prediction_rows:
+        events.append({
+            "id": f"prediction-{prediction.id}",
+            "event_type": "prediction",
+            "action": "Performance prediction generated",
+            "user_id": student.id,
+            "user_name": student.full_name,
+            "email": student.email,
+            "actor_name": student.full_name,
+            "description": (
+                f"{prediction.subject} · {prediction.predicted_score:.1f}/100 · "
+                f"{prediction.performance_category}"
+            ),
+            "created_at": prediction.created_at.isoformat(),
+        })
+
+    activity_rows = (
+        db.query(AcademicActivity, User)
+        .join(User, AcademicActivity.user_id == User.id)
+        .order_by(AcademicActivity.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    activity_labels = {
+        "study_session": "Study session recorded",
+        "attendance": "Attendance recorded",
+        "assignment": "Assignment activity recorded",
+    }
+    for activity, student in activity_rows:
+        value = (
+            "Present" if activity.activity_type == "attendance" and activity.value == 1
+            else "Absent" if activity.activity_type == "attendance"
+            else f"{activity.value:g}"
+        )
+        details = f"{activity.subject} · {value}"
+        if activity.notes:
+            details += f" · {activity.notes}"
+        events.append({
+            "id": f"academic-{activity.id}",
+            "event_type": "academic",
+            "action": activity_labels.get(activity.activity_type, "Academic activity recorded"),
+            "user_id": student.id,
+            "user_name": student.full_name,
+            "email": student.email,
+            "actor_name": student.full_name,
+            "description": details,
+            "created_at": activity.created_at.isoformat(),
+        })
+
+    goal_rows = (
+        db.query(StudyGoal, User)
+        .join(User, StudyGoal.user_id == User.id)
+        .order_by(StudyGoal.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    for goal, student in goal_rows:
+        events.append({
+            "id": f"goal-{goal.id}",
+            "event_type": "goal",
+            "action": f"Study goal {goal.status.replace('_', ' ')}",
+            "user_id": student.id,
+            "user_name": student.full_name,
+            "email": student.email,
+            "actor_name": student.full_name,
+            "description": goal.title + (f" · {goal.subject}" if goal.subject else ""),
+            "created_at": goal.created_at.isoformat(),
+        })
+
+    teacher_user = aliased(User)
+    note_rows = (
+        db.query(InterventionNote, User, teacher_user)
+        .join(User, InterventionNote.student_id == User.id)
+        .join(teacher_user, InterventionNote.teacher_id == teacher_user.id, isouter=True)
+        .order_by(InterventionNote.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    for note, student, teacher in note_rows:
+        events.append({
+            "id": f"intervention-{note.id}",
+            "event_type": "intervention",
+            "action": "Teacher support note recorded",
+            "user_id": student.id,
+            "user_name": student.full_name,
+            "email": student.email,
+            "actor_name": teacher.full_name if teacher else "Teacher",
+            "description": note.note,
+            "created_at": note.created_at.isoformat(),
+        })
+
+    if event_type:
+        events = [event for event in events if event["event_type"] == event_type]
+    events.sort(key=lambda event: event["created_at"], reverse=True)
+    return {"total": len(events), "items": events[:limit]}
 
 
 @router.get("/api/admin/settings")

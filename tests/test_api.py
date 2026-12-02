@@ -142,6 +142,57 @@ def test_admin_role_is_enforced():
     assert response.status_code == 403
 
 
+def test_admin_activity_feed_includes_user_events_and_is_role_protected():
+    db = SessionLocal()
+    try:
+        admin = User(
+            full_name="Activity Admin", email="activity-admin@example.com",
+            password_hash=hash_password("AdminPassword123!"), role="admin",
+        )
+        db.add(admin)
+        db.commit()
+    finally:
+        db.close()
+
+    admin_login = client.post("/api/auth/login", json={
+        "email": "activity-admin@example.com", "password": "AdminPassword123!",
+    })
+    admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+
+    student = client.post("/api/auth/register", json={
+        "full_name": "Activity Student", "email": "activity-student@example.com",
+        "password": "StrongPassword123", "confirm_password": "StrongPassword123",
+    })
+    student_headers = {"Authorization": f"Bearer {student.json()['access_token']}"}
+    prediction = client.post("/api/predictions/predict", headers=student_headers, json={
+        "subject": "Science", "semester": "7", "study_hours": 4,
+        "previous_marks": 80, "attendance": 90, "assignment_scores": 85,
+        "class_participation": 80, "homework_completion": 90, "sleep_hours": 8,
+        "extracurricular": True, "internet_access": True, "family_support": True,
+    })
+    assert prediction.status_code == 200
+
+    activity = client.post("/api/student/activities", headers=student_headers, json={
+        "activity_type": "study_session", "subject": "Science",
+        "value": 2, "notes": "Revision session",
+    })
+    assert activity.status_code == 201
+
+    goal = client.post("/api/student/goals", headers=student_headers, json={
+        "title": "Complete science revision", "subject": "Science",
+    })
+    assert goal.status_code == 201
+
+    feed = client.get("/api/admin/activity?limit=100", headers=admin_headers)
+    assert feed.status_code == 200
+    event_types = {item["event_type"] for item in feed.json()["items"]}
+    assert {"account", "login", "prediction", "academic", "goal"}.issubset(event_types)
+    assert any(item["user_name"] == "Activity Student" for item in feed.json()["items"])
+
+    assert client.get("/api/admin/activity").status_code == 401
+    assert client.get("/api/admin/activity", headers=student_headers).status_code == 403
+
+
 def test_password_reset_request_is_honest_without_email_provider():
     response = client.post(
         "/api/auth/password-reset/request",
