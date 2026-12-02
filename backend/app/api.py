@@ -103,14 +103,6 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     return TokenResponse(access_token=token, user=public_user(user))
 
 
-@router.post("/api/auth/password-reset/request")
-def password_reset_request(payload: dict):
-    raise HTTPException(
-        status_code=503,
-        detail="Password reset is unavailable because no email delivery workflow is configured.",
-    )
-
-
 @router.post("/api/admin/login")
 def admin_login(payload: dict, db: Session = Depends(get_db)):
     username = str(payload.get("username", "")).strip()

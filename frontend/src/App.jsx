@@ -168,18 +168,6 @@ function AuthPage({ mode, auth }) {
   const [form, setForm] = useState({ full_name:"", email:"", password:"", confirm_password:"", institution_name:"", department:"", course:"", semester:"", academic_year:"", admin_username:"", admin_password:"", remember:true });
   const [error,setError] = useState(""); const [loading,setLoading] = useState(false);
   const set = e => setForm({...form,[e.target.name]:e.target.type==="checkbox"?e.target.checked:e.target.value});
-  const requestReset = async () => {
-    if (!form.email) {
-      setError("Enter your email address before requesting a password reset.");
-      return;
-    }
-    try {
-      await api.post("/api/auth/password-reset/request", { email: form.email });
-      setError("");
-    } catch (err) {
-      setError(err.response?.data?.detail || "Password reset is currently unavailable.");
-    }
-  };
   const submit = async e => {
     e.preventDefault(); setLoading(true); setError("");
     try {
@@ -213,7 +201,7 @@ function AuthPage({ mode, auth }) {
           {mode==="admin" ? <><label>Username<input name="admin_username" value={form.admin_username} onChange={set} required /></label><label>Password<input type="password" name="admin_password" value={form.admin_password} onChange={set} required /></label></> :
           <><label>Email Address<input type="email" name="email" value={form.email} onChange={set} required /></label><label>Password<input type="password" name="password" value={form.password} onChange={set} required /></label></>}
           {mode==="register" && <><label>Confirm Password<input type="password" name="confirm_password" value={form.confirm_password} onChange={set} required /></label></>}
-          {mode==="login" && <div className="form-options"><label className="checkbox"><input type="checkbox" name="remember" checked={form.remember} onChange={set}/> Remember me</label><button type="button" className="text-button" onClick={requestReset}>Forgot password</button></div>}
+          {mode==="login" && <div className="form-options"><label className="checkbox"><input type="checkbox" name="remember" checked={form.remember} onChange={set}/> Remember me</label></div>}
           <button className="button primary full" disabled={loading}>{loading?"Please wait...":mode==="register"?"Create Account":mode==="admin"?"Sign in as Administrator":"Sign In"}</button>
         </form>
         {mode==="login" && <p className="auth-switch">New to EduPredict? <Link to="/register">Create an account</Link></p>}
