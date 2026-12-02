@@ -362,6 +362,7 @@ def test_candidate_training_rejects_missing_features_and_small_datasets():
 
 
 def test_student_activity_tracking_is_validated_and_owner_scoped():
+    occurred_on = date.today().isoformat()
     first = client.post("/api/auth/register", json={
         "full_name": "Activity Owner", "email": "activity-owner@example.com",
         "password": "StrongPassword123", "confirm_password": "StrongPassword123",
@@ -369,23 +370,23 @@ def test_student_activity_tracking_is_validated_and_owner_scoped():
     headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
     study = client.post("/api/student/activities", headers=headers, json={
         "activity_type": "study_session", "subject": "Physics",
-        "value": 2.5, "occurred_on": "2026-11-20",
+        "value": 2.5, "occurred_on": occurred_on,
     })
     assert study.status_code == 201
     attendance = client.post("/api/student/activities", headers=headers, json={
         "activity_type": "attendance", "subject": "Physics",
-        "value": 1, "occurred_on": "2026-11-20",
+        "value": 1, "occurred_on": occurred_on,
     })
     assert attendance.status_code == 201
     assignment = client.post("/api/student/activities", headers=headers, json={
         "activity_type": "assignment", "subject": "Physics",
-        "value": 82, "occurred_on": "2026-11-20",
+        "value": 82, "occurred_on": occurred_on,
     })
     assert assignment.status_code == 201
 
     invalid_attendance = client.post("/api/student/activities", headers=headers, json={
         "activity_type": "attendance", "subject": "Physics",
-        "value": 75, "occurred_on": "2026-11-20",
+        "value": 75, "occurred_on": occurred_on,
     })
     assert invalid_attendance.status_code == 422
 
