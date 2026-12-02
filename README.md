@@ -26,7 +26,7 @@ EduPredict is a full-stack academic analytics application for student performanc
 - Contextual academic assistant with a built-in fallback and optional server-side OpenAI-compatible provider
 - Dynamic notifications for support indicators and upcoming/overdue study goals
 - Role-separated teacher and institution workspaces with assigned-student isolation and intervention notes
-- Role-based administrator dashboard, teacher account provisioning, student assignment management, and audit logs
+- Role-based administrator dashboard, teacher account provisioning, student assignment management, audit logs, and unified user activity timeline
 - Vercel-compatible frontend and independently deployable FastAPI backend
 - Separate final-exam candidate estimator UI at `/final-exam`, backed by an authenticated, opt-in API; it never replaces the original deployed model
 - Prediction report download and paginated history
@@ -71,7 +71,7 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. The local administrator demo account is `admin` / `admin123`; change it before using any shared or public deployment.
 
 ## Local administrator setup
 

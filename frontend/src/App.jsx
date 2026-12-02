@@ -229,7 +229,7 @@ function AppShell({ auth, admin=false, children }) {
   const logout=()=>{auth.logout();navigate("/");};
   const role=auth.user?.role;
   const items = admin ? [
-    ["/admin",LayoutDashboard,"Overview"],["/admin/users",Users,"Students"],["/admin/teaching",GraduationCap,"Teaching Staff"],["/admin/predictions",History,"Predictions"],["/admin/models",BrainCircuit,"ML Models"],["/admin/analytics",BarChart3,"Analytics"],["/admin/audit",ClipboardList,"Audit Log"],["/admin/settings",Settings,"Settings"]
+    ["/admin",LayoutDashboard,"Overview"],["/admin/users",Users,"Students"],["/admin/teaching",GraduationCap,"Teaching Staff"],["/admin/predictions",History,"Predictions"],["/admin/models",BrainCircuit,"ML Models"],["/admin/analytics",BarChart3,"Analytics"],["/admin/activity",Activity,"User Activity"],["/admin/audit",ClipboardList,"Audit Log"],["/admin/settings",Settings,"Settings"]
   ] : role==="teacher" ? [
     ["/teacher",LayoutDashboard,"Teacher Overview"],["/teacher/students",Users,"Assigned Students"],["/teacher/intelligence",BrainCircuit,"Teaching Intelligence"],["/profile",UserRound,"My Profile"]
   ] : role==="institution_admin" ? [
@@ -954,6 +954,45 @@ function AdminAudit() {
   return <><div className="page-heading"><div><span>Security</span><h1>Audit log</h1></div></div><article className="panel"><div className="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody>{logs.map(log=><tr key={log.id}><td>{new Date(log.created_at).toLocaleString()}</td><td>{log.actor_id||"—"}</td><td><strong>{log.action}</strong></td><td>{log.details||"—"}</td></tr>)}</tbody></table></div></article></>;
 }
 
+function AdminActivity() {
+  const [data,setData]=useState({items:[],total:0});
+  const [filter,setFilter]=useState("all");
+  const [search,setSearch]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const load=async()=>{
+    setLoading(true);setError("");
+    try{const response=await api.get("/api/admin/activity",{params:{limit:500}});setData(response.data)}
+    catch(err){setError(getApiErrorMessage(err))}
+    finally{setLoading(false)}
+  };
+  useEffect(()=>{load()},[]);
+  const visible=data.items.filter(item=>{
+    const matchesType=filter==="all"||item.event_type===filter;
+    const query=search.trim().toLowerCase();
+    const matchesSearch=!query||[item.user_name,item.email,item.action,item.description,item.actor_name].some(value=>String(value||"").toLowerCase().includes(query));
+    return matchesType&&matchesSearch;
+  });
+  const counts=data.items.reduce((result,item)=>{result[item.event_type]=(result[item.event_type]||0)+1;return result},{});
+  const exportCsv=()=>{
+    const rows=[["Time","Type","User","Email","Action","Details"],...visible.map(item=>[item.created_at,item.event_type,item.user_name,item.email,item.action,item.description])];
+    const csv=rows.map(row=>row.map(value=>'"'+String(value??"").replaceAll('"','""')+'"').join(",")).join("\n");
+    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");link.href=url;link.download="edupredict-user-activity.csv";link.click();URL.revokeObjectURL(url);
+  };
+  return <>
+    <div className="page-heading"><div><span>Administration · Monitoring</span><h1>User activity</h1></div><button className="button ghost" onClick={load} disabled={loading}>Refresh</button></div>
+    <p className="muted">Recorded registrations, sign-ins, predictions, study activity, goals and teacher support notes. Only events captured by the application are shown.</p>
+    <StatCards items={[[Activity,"Events loaded",data.total], [Users,"Account events",counts.account||0], [Target,"Predictions",counts.prediction||0], [ClipboardList,"Academic activity",counts.academic||0]]}/>
+    <div className="filters"><input aria-label="Search user activity" placeholder="Search user, email or activity" value={search} onChange={event=>setSearch(event.target.value)}/><select aria-label="Filter activity type" value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">All activity</option><option value="account">Registrations</option><option value="login">Sign-ins</option><option value="prediction">Predictions</option><option value="academic">Study / academic activity</option><option value="goal">Study goals</option><option value="intervention">Teacher support notes</option><option value="administration">Administration</option></select><button className="button ghost" onClick={exportCsv} disabled={!visible.length}>Export CSV</button></div>
+    {error&&<div className="alert">{error} <button className="text-button" onClick={load}>Retry</button></div>}
+    <article className="panel"><div className="panel-heading"><div><span>Live database records</span><h3>Activity timeline</h3></div><span>{visible.length} shown</span></div>
+      {loading?<div className="loading-page">Loading user activity...</div>:visible.length?<div className="table-wrap"><table><thead><tr><th>Date & time</th><th>Type</th><th>User</th><th>Activity</th><th>Details</th></tr></thead><tbody>{visible.map(item=><tr key={item.id}><td>{new Date(item.created_at).toLocaleString()}</td><td><span className="badge">{item.event_type.replaceAll("_"," ")}</span></td><td><strong>{item.user_name}</strong><br/><small className="muted">{item.email||"—"}</small></td><td>{item.action}<br/><small className="muted">By: {item.actor_name||"—"}</small></td><td>{item.description||"—"}</td></tr>)}</tbody></table></div>:<div className="empty-state"><div className="empty-icon"><Activity/></div><h2>No matching activity</h2><p>Try another filter or check again after users perform actions.</p></div>}
+    </article>
+    <p className="muted">Privacy note: this administrator view contains account identifiers and student-entered activity. Access is restricted to authenticated administrator accounts. It does not expose passwords or authentication tokens.</p>
+  </>;
+}
+
 function AdminSettings() {
   const [settings,setSettings]=useState(null);
   const [password,setPassword]=useState({current_password:"",new_password:""});
@@ -1036,6 +1075,7 @@ export default function App() {
     <Route path="/admin/predictions" element={<Protected auth={auth} admin><AdminPredictions/></Protected>}/>
     <Route path="/admin/models" element={<Protected auth={auth} admin><AdminModels/></Protected>}/>
     <Route path="/admin/analytics" element={<Protected auth={auth} admin><AdminAnalytics/></Protected>}/>
+    <Route path="/admin/activity" element={<Protected auth={auth} admin><AdminActivity/></Protected>}/>
     <Route path="/admin/audit" element={<Protected auth={auth} admin><AdminAudit/></Protected>}/>
     <Route path="/admin/settings" element={<Protected auth={auth} admin><AdminSettings/></Protected>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
