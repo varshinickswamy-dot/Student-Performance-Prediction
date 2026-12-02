@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 import jwt
 
 from app.database import get_db
@@ -679,10 +679,11 @@ def admin_activity(
             "created_at": goal.created_at.isoformat(),
         })
 
+    teacher_user = aliased(User)
     note_rows = (
-        db.query(InterventionNote, User, User)
+        db.query(InterventionNote, User, teacher_user)
         .join(User, InterventionNote.student_id == User.id)
-        .join(User, InterventionNote.teacher_id == User.id, isouter=True)
+        .join(teacher_user, InterventionNote.teacher_id == teacher_user.id, isouter=True)
         .order_by(InterventionNote.created_at.desc())
         .limit(limit)
         .all()
