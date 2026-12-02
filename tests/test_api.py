@@ -38,6 +38,8 @@ def test_health_and_model_training():
     assert ready.status_code == 200
     assert ready.json()["checks"]["database"] == "available"
     assert ready.json()["checks"]["model"] == "available"
+    assert ready.json()["checks"]["database_engine"] == "sqlite"
+    assert ready.json()["checks"]["persistent_storage"] is False
 
 
 def test_registration_login_prediction_and_history():
@@ -49,6 +51,11 @@ def test_registration_login_prediction_and_history():
         "institution_name": "Test University",
     })
     assert register.status_code == 201
+    # Login accepts case differences in email addresses, as registration stores lowercase.
+    login = client.post("/api/auth/login", json={
+        "email": "STUDENT@EXAMPLE.COM", "password": "StrongPassword123",
+    })
+    assert login.status_code == 200
     token = register.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
